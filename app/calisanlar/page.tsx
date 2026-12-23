@@ -2,20 +2,11 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Users, Plus, Clock, Wallet, Check, AlertTriangle, Pencil, EyeOff, RotateCcw, Trash2 } from "lucide-react";
+import { Users, Plus, Clock, Wallet, Pencil, EyeOff, RotateCcw, Trash2 } from "lucide-react";
 import { useBankaHesaplari, useCalisanlar, useKasaKayitlari, usePersonelHareketleri } from "@/lib/hooks";
-import {
-  personelOzeti,
-  hakEdisDurumu,
-  maasTuru,
-  MAAS_TURU_LABEL,
-  eksikDonemler,
-  donemEtiketi,
-  donemHakEdisGunu,
-  type HakEdisDurum,
-} from "@/lib/personel";
-import { deleteCalisan, hakEdisYaz, personelOdemeYap, updateCalisan } from "@/lib/db";
-import { formatDate, formatTL, todayISO } from "@/lib/format";
+import { personelOzeti, maasTuru, MAAS_TURU_LABEL } from "@/lib/personel";
+import { deleteCalisan, personelOdemeYap, updateCalisan } from "@/lib/db";
+import { formatDate, formatTL } from "@/lib/format";
 import type { Calisan, MaasTuru } from "@/lib/types";
 import PageHeader from "@/components/PageHeader";
 import EmptyState from "@/components/EmptyState";
@@ -35,7 +26,6 @@ export default function CalisanlarPage() {
   const [mesaiFor, setMesaiFor] = useState<Calisan | null>(null);
   const [odemeFor, setOdemeFor] = useState<Calisan | null>(null);
 
-  const bugun = todayISO();
   const ozetler = useMemo(
     () => new Map(calisanlar.map((c) => [c.id, personelOzeti(c, hareketler, kayitlar)])),
     [calisanlar, hareketler, kayitlar]
@@ -68,33 +58,18 @@ export default function CalisanlarPage() {
     }
   }
 
-  async function eksikleriIsle(c: Calisan) {
-    const donemler = eksikDonemler(c, hareketler, bugun);
-    if (donemler.length === 0) return;
-    try {
-      await hakEdisYaz(c.id, donemler.map((donem) => ({ donem, tarih: donemHakEdisGunu(donem), tutar: c.maasTutari! })));
-    } catch (err) {
-      console.error(err);
-      alert("Hak ediş işlenemedi, lütfen tekrar deneyin.");
-    }
-  }
-
   function satir(c: Calisan) {
-    const { durum, eksikler } = hakEdisDurumu(c, hareketler, bugun);
     return (
       <PersonelSatir
         key={c.id}
         calisan={c}
         ozet={ozetler.get(c.id)!}
-        durum={durum}
-        eksikler={eksikler}
         silinebilir={silinebilirMi(c)}
         onDuzenle={() => setDuzenlenen(c)}
         onMesai={() => setMesaiFor(c)}
         onOdeme={() => setOdemeFor(c)}
         onPasif={() => updateCalisan(c.id, { pasif: !c.pasif })}
         onSil={() => sil(c)}
-        onEksikleriIsle={() => eksikleriIsle(c)}
       />
     );
   }
@@ -104,7 +79,7 @@ export default function CalisanlarPage() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <PageHeader
           title="Personel"
-          description="Maaş carisi: hak edişler, mesai, ek ve kesintiler, ödemeler ve kalan alacak."
+          description="Maaş, mesai, ödemeler ve kalan. Bilgi amaçlıdır: kasa yalnızca personele ödeme yapılınca düşer, cari ve alacak/borç listelerine girmez."
         />
         <button className="btn-primary inline-flex items-center gap-2" onClick={() => setYeni(true)}>
           <Plus className="w-4 h-4" /> Yeni Personel
@@ -114,7 +89,7 @@ export default function CalisanlarPage() {
       {aktifler.length > 0 && (
         <div className="card px-5 py-3 flex flex-wrap items-center justify-between gap-3">
           <span className="text-[11px] font-medium uppercase tracking-[0.1em] text-[var(--muted)]">
-            Personel borcu · {aktifler.length} aktif personel
+            Ödenecek maaş (bilgi) · {aktifler.length} aktif personel
           </span>
           <span className="tabular text-[19px] font-semibold">{formatTL(personelBorcu)}</span>
         </div>
@@ -129,7 +104,7 @@ export default function CalisanlarPage() {
           <EmptyState
             icon={Users}
             title="Henüz personel eklenmedi"
-            description="'Yeni Personel' ile ad soyad, maaş türü ve tutarını girerek başla. Maaş hak edişi dönem sonunda otomatik işlenir: haftalık personelde Cumartesi, aylık personelde ayın son günü."
+            description="'Yeni Personel' ile ad soyad, maaş türü ve tutarını girerek başla. Maaş her dönem sonunda (haftalıkta Cumartesi, aylıkta ayın son günü) kalana bilgi olarak eklenir; hiçbir yere kayıt yazılmaz."
           />
         </div>
       ) : (
@@ -200,36 +175,29 @@ function BolumBasligi({ baslik, kisi, toplam }: { baslik: string; kisi: number; 
   );
 }
 
-// Tam genişlikte tek satır. Geniş ekranda soldan sağa: ad soyad · son ödeme · işlenme durumu ·
-// Kalan · butonlar. Telefonda `order` ile kırılıyor — ilk satırda ad soyad ve Kalan, altında son
-// ödeme, işlenme durumu ve butonlar; tek DOM, ayrı bir mobil render yok.
+// Tam genişlikte tek satır. Geniş ekranda soldan sağa: ad soyad · son ödeme · Kalan (bilgi) ·
+// butonlar. Telefonda `order` ile kırılıyor — ilk satırda ad soyad ve Kalan, altında son ödeme ve
+// butonlar; tek DOM, ayrı bir mobil render yok.
 function PersonelSatir({
   calisan,
   ozet,
-  durum,
-  eksikler,
   silinebilir,
   onDuzenle,
   onMesai,
   onOdeme,
   onPasif,
   onSil,
-  onEksikleriIsle,
 }: {
   calisan: Calisan;
   ozet: { kalan: number; sonOdemeTarihi?: string; sonOdemeTutari?: number };
-  durum: HakEdisDurum;
-  eksikler: string[];
   silinebilir: boolean;
   onDuzenle: () => void;
   onMesai: () => void;
   onOdeme: () => void;
   onPasif: () => void;
   onSil: () => void;
-  onEksikleriIsle: () => void;
 }) {
   const tur = maasTuru(calisan);
-  const donemAdi = tur === "haftalik" ? "Bu hafta" : "Bu ay";
   return (
     <div className="card px-4 py-3 flex flex-wrap items-center gap-x-4 gap-y-2.5">
       <div className="order-1 min-w-0 flex-1">
@@ -250,38 +218,6 @@ function PersonelSatir({
         ) : (
           "Henüz ödeme yapılmadı"
         )}
-      </div>
-
-      {/* Uyarı yalnızca gerçekten yazılacak (bitmiş) bir dönem varsa gösteriliyor. Süren dönem
-          "işlenmedi" sayılmaz: maaşı dönem sonunda yazılacak. */}
-      <div className="order-3 basis-full md:order-2 md:basis-auto md:w-52 text-[11.5px]">
-        {eksikler.length > 0 ? (
-          <button
-            className="inline-flex items-center gap-1 text-left text-[var(--accent-orange)] font-medium hover:underline"
-            onClick={onEksikleriIsle}
-            title={`İşlenmemiş dönem: ${eksikler.map(donemEtiketi).join(", ")}`}
-          >
-            <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-            {eksikler.length > 1 ? `${eksikler.length} dönem işlenmedi` : "1 dönem işlenmedi"} · şimdi işle
-          </button>
-        ) : durum === "islendi" ? (
-          <span className="inline-flex items-center gap-1 text-[var(--accent-green)]">
-            <Check className="w-3.5 h-3.5 shrink-0" /> {donemAdi} işlendi
-          </span>
-        ) : durum === "surmekte" ? (
-          <span
-            className="text-[var(--muted)]"
-            title={`Maaş dönem sonunda hak edilmiş sayılıyor; ${
-              tur === "haftalik" ? "bu haftanın hak edişi Cumartesi" : "bu ayın hak edişi ayın son günü"
-            } yazılacak`}
-          >
-            {donemAdi} sürüyor · {tur === "haftalik" ? "Cumartesi" : "ay sonunda"} işlenir
-          </span>
-        ) : durum === "devredene-dahil" ? (
-          <span className="text-[var(--muted-soft)]" title="Devreden alacak bu dönemin içinde girildiği için maaşı ayrıca yazılmıyor">
-            {donemAdi} devredene dahil
-          </span>
-        ) : null}
       </div>
 
       <div className="order-2 md:order-3 shrink-0 text-right md:w-32">

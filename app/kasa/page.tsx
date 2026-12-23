@@ -24,10 +24,8 @@ import {
   useCalisanlar,
   useFirmalar,
   useKasaKayitlari,
-  usePersonelHareketleri,
   useSiparisler,
 } from "@/lib/hooks";
-import { personelBorcuToplami } from "@/lib/personel";
 import { firmaSiparisOzetleri, siparisHesap } from "@/lib/siparis";
 import { dagitimToplamlari, kayitKalani, siparisOdemeSatirlari } from "@/lib/dagitim";
 import { tahsilatPlani, tahsilatYap } from "@/lib/tahsilat";
@@ -77,7 +75,6 @@ export default function KasaPage() {
   const { hesaplar } = useBankaHesaplari();
   const { firmalar } = useFirmalar();
   const { calisanlar } = useCalisanlar();
-  const { hareketler: personelHareketleri } = usePersonelHareketleri();
   const { siparisler } = useSiparisler();
   const [drafts, setDrafts] = useState<DraftSlot[]>(() => Array.from({ length: DRAFT_COUNT }, () => newSlot()));
   const [geriAl, setGeriAl] = useState<{ id: string; draft: DraftKayit; mesaj?: string } | null>(null);
@@ -101,12 +98,6 @@ export default function KasaPage() {
   const ozetler = useMemo(() => cariOzetleri(kayitlar, "firmaId", siparisler, odemeler), [kayitlar, siparisler, odemeler]);
   const siparisOzetleri = useMemo(() => firmaSiparisOzetleri(siparisler, odemeler), [siparisler, odemeler]);
   const personelOzetleri = useMemo(() => cariOzetleri(kayitlar, "personelId"), [kayitlar]);
-  // Aktif personelin kalan maaş alacağı. Ödenecek Borç'tan ayrı duruyor: ticari borç değil, ama
-  // gerçek bir yükümlülük (Genel Durum'da da öyle sayılıyor).
-  const personelBorcu = useMemo(
-    () => personelBorcuToplami(calisanlar, personelHareketleri, kayitlar).toplam,
-    [calisanlar, personelHareketleri, kayitlar]
-  );
 
   // Customers and suppliers show their balance; expense items and staff only what was spent.
   function cariOzetMetni(d: DraftKayit): string | undefined {
@@ -141,7 +132,8 @@ export default function KasaPage() {
     }
     for (const k of kayitlar) {
       // Transfer / mahsup kayıtları kapalı kaydedilir (alınan = toplam), yine de açıkça atlanıyor.
-      if (k.durum !== "aktif" || ozelKayitMi(k)) continue;
+      // Personel kayıtları ticari alacak / borç değildir; maaş kalanı Personel sayfasında bilgi olarak durur.
+      if (k.durum !== "aktif" || ozelKayitMi(k) || k.personelId) continue;
       const kalan = kayitKalani(k, kayitDagitimlari);
       if (kalan <= 0) continue;
       if (k.yon === "gelen") toplamAlacak += kalan;
@@ -311,12 +303,6 @@ export default function KasaPage() {
             value: formatTL(stats.toplamBorc),
             hint: "Tedarikçilere ödenecek toplam",
             tone: "red",
-          },
-          {
-            title: "Personel Borcu",
-            value: formatTL(personelBorcu),
-            hint: "Aktif personelin kalan maaş alacağı; Ödenecek Borç'a dahil değil",
-            tone: "slate",
           },
         ]}
       />

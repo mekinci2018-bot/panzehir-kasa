@@ -127,7 +127,8 @@ export default function OutstandingList({
     // Bir kaydın kalanı, kendi ödemelerinin yanında ona dağıtılmış tahsilatlarla da kapanır.
     const toplamlar = dagitimToplamlari(kayitlar);
     const list: AcikKalem[] = kayitlar
-      .filter((k) => k.yon === yon && k.durum === "aktif" && !ozelKayitMi(k) && kayitKalani(k, toplamlar.kayit) > 0)
+      // Personel Alacaklar / Borçlar'da görünmez: maaş ve kalan yalnızca Personel sayfasında bilgi olarak durur.
+      .filter((k) => k.yon === yon && k.durum === "aktif" && !k.personelId && !ozelKayitMi(k) && kayitKalani(k, toplamlar.kayit) > 0)
       .map((k) => ({
         key: k.id,
         tarih: k.tarih,

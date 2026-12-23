@@ -2,7 +2,6 @@ import type { Metadata, Viewport } from "next";
 import { Inter, Geist_Mono } from "next/font/google";
 import Sidebar from "@/components/Sidebar";
 import AuthGate from "@/components/AuthGate";
-import HakEdisOtomatik from "@/components/HakEdisOtomatik";
 import Bildirimler from "@/components/Bildirim";
 
 // Chrome may fire beforeinstallprompt before the client bundle loads; catch it here so the
@@ -47,8 +46,6 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       </head>
       <body className="h-full overflow-hidden print:h-auto print:overflow-visible">
         <AuthGate>
-          {/* Eksik maaş hak edişlerini uygulama açılışında tamamlar; hiçbir şey çizmez. */}
-          <HakEdisOtomatik />
           {/* Dağıtım gibi kendiliğinden olan işlerin sonucunu söyleyen kısa şerit. */}
           <Bildirimler />
           <div className="flex flex-col md:flex-row h-screen print:h-auto">

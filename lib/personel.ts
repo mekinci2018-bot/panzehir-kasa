@@ -1,11 +1,16 @@
-// Personel maaş carisi: dönem hesabı (otomatik hak ediş), ekstre ve kalan.
+// Personel maaş bilgisi: dönem hesabı, ekstre ve kalan.
 //
 // Kalan = devreden + hak edişler + mesai + ekler − kesintiler − ödemeler
+//
+// **Hak ediş artık hiçbir yere yazılmaz.** Her bitmiş dönemin maaşı ekranda hesaplanır (sanal satır);
+// kalan yalnızca BİLGİDİR, hiçbir cari bakiyesine, Alacaklar / Borçlar'a ya da Kasa kartlarına girmez.
+// Kasa yalnızca personele ödeme yapıldığında düşer. Eskiden yazılmış "hakedis" belgeleri silinmedi,
+// sadece hesaba katılmıyor (aynı dönem iki kez sayılmasın diye).
 //
 // **Tek kaynak kuralı:** ödemeler `personelHareketleri` koleksiyonunda tutulmaz; personele yapılan
 // her ödeme `personelId` taşıyan bir Kasa kaydıdır (yon "giden"). Böylece hem Personel sayfasından
 // hem Kasa'dan yapılan ödeme aynı ekstreye düşer ve para iki kez sayılmaz.
-import { formatDate, monthLabel, shiftMonthKey } from "./format";
+import { formatDate, monthLabel, shiftMonthKey, todayISO } from "./format";
 import { hareketlerOf } from "./hareketler";
 import { mahsupEtiketi, sayilan } from "./kayit";
 import type { Calisan, KasaKaydi, MaasTuru, PersonelHareketi, PersonelHareketTuru } from "./types";
@@ -186,7 +191,8 @@ export interface PersonelSatiri {
 export function personelEkstresi(
   c: Calisan,
   hareketler: PersonelHareketi[],
-  kayitlar: KasaKaydi[]
+  kayitlar: KasaKaydi[],
+  bugun: string = todayISO()
 ): PersonelSatiri[] {
   const satirlar: Omit<PersonelSatiri, "bakiye">[] = [];
 
@@ -201,10 +207,26 @@ export function personelEkstresi(
     });
   }
 
+  // Hak ediş: bitmiş her dönemin maaşı, ekranda hesaplanan satır olarak.
+  if (c.maasTutari && c.maasTutari > 0) {
+    for (const donem of uretilecekDonemler(c, bugun)) {
+      satirlar.push({
+        key: `v-${donem}`,
+        tarih: donemHakEdisGunu(donem),
+        aciklama: `Hak ediş · ${donemEtiketi(donem)}`,
+        tur: "hakedis",
+        hakedis: c.maasTutari,
+        odeme: 0,
+      });
+    }
+  }
+
   for (const h of hareketler) {
     if (h.personelId !== c.id) continue;
+    // Eskiden yazılmış otomatik hak ediş belgeleri sayılmaz: yerini yukarıdaki hesaplanan satır aldı.
+    if (h.tur === "hakedis") continue;
     const arti = hareketIsareti(h.tur) > 0;
-    const etiket = h.tur === "hakedis" && h.donem ? `Hak ediş · ${donemEtiketi(h.donem)}` : HAREKET_LABEL[h.tur];
+    const etiket = HAREKET_LABEL[h.tur];
     const saat = h.tur === "mesai" && h.saat ? ` · ${h.saat} saat` : "";
     satirlar.push({
       key: `h-${h.id}`,
@@ -265,8 +287,13 @@ export interface PersonelOzet {
   sonOdemeTutari?: number;
 }
 
-export function personelOzeti(c: Calisan, hareketler: PersonelHareketi[], kayitlar: KasaKaydi[]): PersonelOzet {
-  const satirlar = personelEkstresi(c, hareketler, kayitlar);
+export function personelOzeti(
+  c: Calisan,
+  hareketler: PersonelHareketi[],
+  kayitlar: KasaKaydi[],
+  bugun: string = todayISO()
+): PersonelOzet {
+  const satirlar = personelEkstresi(c, hareketler, kayitlar, bugun);
   let hakedis = 0;
   let odenen = 0;
   let sonOdemeTarihi: string | undefined;
@@ -282,8 +309,8 @@ export function personelOzeti(c: Calisan, hareketler: PersonelHareketi[], kayitl
   return { kalan: hakedis - odenen, hakedis, odenen, sonOdemeTarihi, sonOdemeTutari };
 }
 
-// Genel Durum ve (sonraki adımda) Kasa özet şeridi için: aktif personelin kalan toplamı. Genel
-// Durum'da ticari borçlardan ayrı gösterilir ama Net Finansal Durum'dan düşülür.
+// Personel sayfasının başlığındaki bilgi toplamı: aktif personelin kalan maaşı. Hiçbir kasa ya da
+// cari toplamına girmez.
 export function personelBorcuToplami(
   calisanlar: Calisan[],
   hareketler: PersonelHareketi[],
