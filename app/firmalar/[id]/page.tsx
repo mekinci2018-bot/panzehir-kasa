@@ -3,12 +3,17 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { FileText, Handshake } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, FileText, Handshake, Plus } from "lucide-react";
 import { YazdirButonu, YazdirmaBasligi } from "@/components/Yazdir";
 import FirmaIslemMenu from "@/components/FirmaIslemMenu";
 import FirmaFormModal from "@/components/FirmaFormModal";
 import { useBankaHesaplari, useFirmalar, useKasaKayitlari, useSiparisler, kartOnerileri } from "@/lib/hooks";
-import { siparisOdemeSatirlari, siparisOdemeleri } from "@/lib/dagitim";
+import { dagitimToplamlari, kayitKalani, siparisOdemeSatirlari, siparisOdemeleri } from "@/lib/dagitim";
+import { tahsilatPlani, tahsilatYap } from "@/lib/tahsilat";
+import { addKasaKaydi } from "@/lib/db";
+import AmountModal from "@/components/AmountModal";
+import VeresiyeModal from "@/components/VeresiyeModal";
+import { bildir } from "@/components/Bildirim";
 import { odemeDurumu, siparisHesap } from "@/lib/siparis";
 import SiparisDetayModal from "@/components/SiparisDetayModal";
 import { ekstreOlustur, FIRMA_TURU_LABEL, firmaTuru, type EkstreSatiri } from "@/lib/firma";
@@ -90,6 +95,9 @@ export default function CariEkstrePage() {
   const [siparisDetayId, setSiparisDetayId] = useState<string | null>(null);
   const [duzenle, setDuzenle] = useState(false);
   const [mahsupAcik, setMahsupAcik] = useState(false);
+  // Ekstreden fiş: borç/alacak kalemi (veresiye) ya da tahsilat/ödeme (açık kalemlere eskiden yeniye).
+  const [kalemFisi, setKalemFisi] = useState<"gelen" | "giden" | null>(null);
+  const [paraFisi, setParaFisi] = useState<"gelen" | "giden" | null>(null);
   const [aralik, setAralik] = useState<{ tur: AralikTuru; bas: string; bit: string }>({ tur: "tumu", bas: "", bit: "" });
   const aralikta = (tarih: string) => (!aralik.bas || tarih >= aralik.bas) && (!aralik.bit || tarih <= aralik.bit);
   const { sira, sirala: siraDegistir } = useSiralama("ekstre");
@@ -169,6 +177,55 @@ export default function CariEkstrePage() {
     HARCAMA_SUTUNLARI
   );
   const toplamHarcama = harcamalar.reduce((s, k) => s + (k.yon === "giden" ? k.toplamTutar : -k.toplamTutar), 0);
+
+  // Tahsilat / ödeme penceresinde: girilen tutar hangi kalemleri kapatır, ne kadarı avans kalır.
+  function paraOnizleme(tutar: number, yon: "gelen" | "giden") {
+    if (!firma) return null;
+    const plan = tahsilatPlani(
+      { firmaId: firma.id, firma: firma.ad, tarih: todayISO(), tutar, odemeSekli: "nakit", yon },
+      { kayitlar, siparisler }
+    );
+    const kayitToplamlari = dagitimToplamlari(kayitlar).kayit;
+    const dagitilan = plan.reduce((t, p) => t + p.tutar, 0);
+    const avans = tutar - dagitilan;
+    return (
+      <div className="rounded-xl bg-[#f7f8f9] border border-[var(--border)] px-4 py-3 flex flex-col gap-2.5">
+        <div className="flex items-center justify-between gap-2 text-[12.5px]">
+          <span className="font-semibold text-[#374151]">{yon === "gelen" ? "Kapanacak kalemler" : "Düşülecek borçlar"}</span>
+          <span className="text-[var(--muted)]">{yon === "gelen" ? "eskiden yeniye" : "vadesi yakından, sonra eskiden yeniye"}</span>
+        </div>
+        {plan.length === 0 && <div className="text-[13px] text-[var(--muted)]">Açık kalem yok; tutarın tamamı avans olarak kalır.</div>}
+        {plan.map((p) => {
+          const sp = p.hedefTur === "siparis" ? siparisler.find((x) => x.id === p.id) : undefined;
+          const k = p.hedefTur === "kayit" ? kayitlar.find((x) => x.id === p.id) : undefined;
+          const ad = sp ? sp.urun || "Sipariş" : k?.aciklama || "Kalem";
+          const onceki = sp ? siparisHesap(sp, odemeler).kalan : k ? kayitKalani(k, kayitToplamlari) : p.tutar;
+          const sonra = Math.max(0, onceki - p.tutar);
+          return (
+            <div key={`${p.hedefTur}-${p.id}`} className="flex flex-col gap-1">
+              <div className="flex items-center justify-between gap-3 text-[13px]">
+                <span className="truncate font-medium">{ad}</span>
+                <span className={`tabular font-semibold shrink-0 ${sonra < 0.005 ? "text-[var(--accent-green)]" : "text-[#8a4b08]"}`}>
+                  {formatTL(p.tutar)} · {sonra < 0.005 ? "kapanır" : `${formatTL(sonra)} kalan`}
+                </span>
+              </div>
+              <span className="h-1.5 rounded-full bg-[#e3e7eb] overflow-hidden" aria-hidden="true">
+                <span
+                  className={`block h-full ${sonra < 0.005 ? "bg-[var(--primary)]" : "bg-[var(--accent-orange)]"}`}
+                  style={{ width: `${onceki > 0 ? Math.round(((onceki - sonra) / onceki) * 100) : 100}%` }}
+                />
+              </span>
+            </div>
+          );
+        })}
+        {avans > 0.005 && (
+          <div className="text-[12.5px] text-[var(--accent-blue)] font-medium">
+            {formatTL(avans)} açık kaleme sığmıyor, avans olarak kalır.
+          </div>
+        )}
+      </div>
+    );
+  }
 
   if (!firma) {
     return (
@@ -425,6 +482,84 @@ export default function CariEkstrePage() {
         Borç: firmanın borçlandığı tutar (satış ya da firmaya yaptığımız ödeme). Alacak: firmanın ödediği ya da bizden alacaklandığı tutar.
         Bakiye &ldquo;B&rdquo; ise firma bize borçlu, &ldquo;A&rdquo; ise biz firmaya borçluyuz. Durum etiketi tahsilatlardan eskiden yeniye hesaplanır.
       </p>
+
+      <div className="card px-3 py-3 flex flex-wrap items-center gap-2.5 print:hidden">
+        <span className="text-[12.5px] text-[var(--muted)] px-2">Yeni fiş</span>
+        {(firmaTuru(firma) === "tedarikci"
+          ? (["alis", "odeme", "satis", "tahsilat"] as const)
+          : (["satis", "tahsilat", "alis", "odeme"] as const)
+        ).map((tur, i) => {
+          const one = i < 2;
+          const ayar = {
+            satis: { etiket: "Satış / borç ekle", ikon: Plus, renk: "bg-[var(--accent-red)]", ac: () => setKalemFisi("gelen") },
+            tahsilat: { etiket: "Tahsilat yap", ikon: ArrowDownLeft, renk: "bg-[var(--accent-blue)]", ac: () => setParaFisi("gelen") },
+            alis: { etiket: "Alış ekle", ikon: Plus, renk: "bg-[var(--accent-blue)]", ac: () => setKalemFisi("giden") },
+            odeme: { etiket: "Ödeme yap", ikon: ArrowUpRight, renk: "bg-[var(--accent-red)]", ac: () => setParaFisi("giden") },
+          }[tur];
+          const Ikon = ayar.ikon;
+          return (
+            <button
+              key={tur}
+              onClick={ayar.ac}
+              className={`h-11 px-4 rounded-[11px] text-[14px] inline-flex items-center gap-2 transition-opacity ${
+                one ? `${ayar.renk} text-white font-semibold shadow-sm hover:opacity-90` : "bg-white border border-[var(--border-strong)] text-[var(--foreground)] hover:bg-[#f6f7f8]"
+              }`}
+            >
+              <Ikon className="w-4 h-4" strokeWidth={2.2} /> {ayar.etiket}
+            </button>
+          );
+        })}
+      </div>
+
+      {kalemFisi && (
+        <VeresiyeModal
+          title={kalemFisi === "gelen" ? `Satış / borç ekle — ${firma.ad}` : `Alış ekle — ${firma.ad}`}
+          varsayilanFirma={{ firmaId: firma.id, firma: firma.ad }}
+          onClose={() => setKalemFisi(null)}
+          onConfirm={async (f) => {
+            await addKasaKaydi({
+              tarih: f.tarih,
+              firma: f.firma,
+              firmaId: f.firmaId,
+              personelId: f.personelId,
+              aciklama: f.aciklama,
+              toplamTutar: f.tutar,
+              alinanTutar: 0,
+              odemeSekli: "nakit",
+              yon: kalemFisi,
+              kaynak: "veresiye",
+              vadeTarihi: f.vadeTarihi || undefined,
+            });
+            setKalemFisi(null);
+          }}
+        />
+      )}
+
+      {paraFisi && (
+        <AmountModal
+          title={paraFisi === "gelen" ? `Tahsilat — ${firma.ad}` : `Ödeme — ${firma.ad}`}
+          kalan={Math.abs(toplamlar.bakiye)}
+          hesaplar={hesaplar}
+          kartOnerileri={kartOnerileri(kayitlar)}
+          defaultSecim={{ odemeSekli: "nakit", bankaHesapId: "", kartAciklama: "" }}
+          onayEtiketi="Kaydet"
+          onizleme={(tutar) => paraOnizleme(tutar, paraFisi)}
+          onClose={() => setParaFisi(null)}
+          onConfirm={async (tutar, secim, tarih) => {
+            try {
+              const { mesaj } = await tahsilatYap(
+                { firmaId: firma.id, firma: firma.ad, tarih, tutar, ...secim, yon: paraFisi },
+                { kayitlar, siparisler }
+              );
+              bildir(mesaj);
+              setParaFisi(null);
+            } catch (err) {
+              console.error(err);
+              alert("Kaydedilemedi, lütfen tekrar deneyin.");
+            }
+          }}
+        />
+      )}
       </>
       )}
 

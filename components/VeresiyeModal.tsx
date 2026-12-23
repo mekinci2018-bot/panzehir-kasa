@@ -18,17 +18,19 @@ export interface VeresiyeForm {
 
 export default function VeresiyeModal({
   title,
+  varsayilanFirma,
   onClose,
   onConfirm,
 }: {
   title: string;
+  varsayilanFirma?: FirmaSecimi; // cari ekstresinden açıldığında o cari seçili gelir
   onClose: () => void;
   onConfirm: (form: VeresiyeForm) => Promise<void>;
 }) {
   const [tarih, setTarih] = useState(todayISO());
   const { firmalar } = useFirmalar();
   const { calisanlar } = useCalisanlar();
-  const [firma, setFirma] = useState<FirmaSecimi>({ firmaId: "", firma: "" });
+  const [firma, setFirma] = useState<FirmaSecimi>(varsayilanFirma ?? { firmaId: "", firma: "" });
   const [aciklama, setAciklama] = useState("");
   const [tutar, setTutar] = useState("");
   const [vadeTarihi, setVadeTarihi] = useState("");
