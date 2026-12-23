@@ -3,12 +3,13 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { ArrowLeft, FileText, Handshake } from "lucide-react";
+import { FileText, Handshake } from "lucide-react";
 import { YazdirButonu, YazdirmaBasligi } from "@/components/Yazdir";
 import FirmaIslemMenu from "@/components/FirmaIslemMenu";
 import FirmaFormModal from "@/components/FirmaFormModal";
 import { useBankaHesaplari, useFirmalar, useKasaKayitlari, useSiparisler, kartOnerileri } from "@/lib/hooks";
 import { siparisOdemeSatirlari, siparisOdemeleri } from "@/lib/dagitim";
+import { odemeDurumu, siparisHesap } from "@/lib/siparis";
 import SiparisDetayModal from "@/components/SiparisDetayModal";
 import { ekstreOlustur, FIRMA_TURU_LABEL, firmaTuru, type EkstreSatiri } from "@/lib/firma";
 import { kayitFirmayaAitMi } from "@/lib/kayit";
@@ -16,7 +17,7 @@ import MahsupModal from "@/components/MahsupModal";
 import { sirala, useSiralama, type SiraSutunlari } from "@/lib/siralama";
 import { SiraTh } from "@/components/SiraBasligi";
 import type { KasaKaydi } from "@/lib/types";
-import { ODEME_SEKLI_LABEL, bakiyeEtiketi, currentMonthKey, formatDate, formatTL, shiftMonthKey, todayISO } from "@/lib/format";
+import { ODEME_SEKLI_LABEL, currentMonthKey, formatDate, formatTL, shiftMonthKey, todayISO } from "@/lib/format";
 import { hareketlerOf } from "@/lib/hareketler";
 import EmptyState from "@/components/EmptyState";
 import YukleniyorSatiri from "@/components/YukleniyorSatiri";
@@ -66,6 +67,7 @@ function DevredenSatiri({ tarih, bakiye }: { tarih: string; bakiye: number }) {
     <tr className="bg-[#f8f8fa]">
       <td className="tabular">{formatDate(tarih)}</td>
       <td className="font-medium">Devreden bakiye</td>
+      <td></td>
       <td className="num"></td>
       <td className="num"></td>
       <td className="num">
@@ -129,12 +131,30 @@ export default function CariEkstrePage() {
       tahsilat += s.oncekiOdenen ?? 0;
     }
     const bakiye = aralikSatirlari.length ? aralikSatirlari[aralikSatirlari.length - 1].bakiye : devreden;
-    return { ciro, tahsilat, bakiye };
+    let borc = 0;
+    let alacak = 0;
+    for (const s of aralikSatirlari) {
+      borc += s.borc;
+      alacak += s.alacak;
+    }
+    return { ciro, tahsilat, bakiye, borc, alacak };
   })();
 
   const aralikMetni = aralik.bas || aralik.bit
     ? `${aralik.bas ? formatDate(aralik.bas) : "Başlangıç"} – ${aralik.bit ? formatDate(aralik.bit) : "Bugün"}`
     : "Tüm hareketler";
+
+  // Sipariş satırlarının yanındaki Ödendi / Kısmi / Açık etiketi ve açık sipariş özeti.
+  const siparisDurumlari = useMemo(() => {
+    const map = new Map<string, { durum: ReturnType<typeof odemeDurumu>; kalan: number; oran: number }>();
+    for (const sp of firmaSiparisleri) {
+      const h = siparisHesap(sp, odemeler);
+      map.set(sp.id, { durum: odemeDurumu(sp, h), kalan: h.kalan, oran: sp.tutar > 0 ? Math.min(1, h.odenen / sp.tutar) : 1 });
+    }
+    return map;
+  }, [firmaSiparisleri, odemeler]);
+  const acikSiparisler = firmaSiparisleri.filter((sp) => (siparisDurumlari.get(sp.id)?.kalan ?? 0) > 0.005);
+  const enEskiAcik = acikSiparisler.reduce<string | null>((m, sp) => (!m || sp.tarih < m ? sp.tarih : m), null);
 
   const detay = detayId ? kayitlar.find((k) => k.id === detayId) : undefined;
   const siparisDetay = siparisDetayId ? siparisler.find((s) => s.id === siparisDetayId) : undefined;
@@ -172,20 +192,33 @@ export default function CariEkstrePage() {
       />
 
       <div className="flex flex-wrap items-end justify-between gap-4 print:hidden">
-        <div className="flex flex-col gap-1.5">
-          <Link
-            href="/firmalar"
-            className="print:hidden text-xs font-medium text-[var(--muted)] hover:text-[var(--foreground)] inline-flex items-center gap-1 uppercase tracking-wider"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" /> Firmalar
-          </Link>
-          <h1 className="text-[26px] font-semibold tracking-[-0.02em] flex items-center gap-2">
-            {firma.ad}
-            {firma.pasif && <span className="badge bg-[#f1f1f4] text-[var(--muted)]">Pasif</span>}
-          </h1>
-          <p className="text-sm text-[var(--muted)]">
-            {[FIRMA_TURU_LABEL[firmaTuru(firma)], firma.telefon, firma.not].filter(Boolean).join(" · ")}
-          </p>
+        <div className="flex flex-col gap-3">
+          <nav className="text-[13px] text-[var(--muted)] flex items-center gap-1.5" aria-label="Konum">
+            <Link href="/firmalar" className="hover:text-[var(--foreground)]">Cariler</Link>
+            <span aria-hidden="true">/</span>
+            <span className="text-[var(--foreground)] font-medium">{firma.ad}</span>
+          </nav>
+          <div className="flex items-center gap-4">
+            <span
+              aria-hidden="true"
+              className="w-14 h-14 rounded-2xl bg-[var(--primary-soft)] text-[var(--accent-green)] flex items-center justify-center text-[19px] font-bold shrink-0"
+            >
+              {firma.ad.split(" ").filter(Boolean).slice(0, 2).map((k) => k[0]).join("").toLocaleUpperCase("tr-TR")}
+            </span>
+            <div>
+              <h1 className="text-[26px] font-bold tracking-[-0.02em] flex items-center gap-2">
+                {firma.ad}
+                {firma.pasif && <span className="badge bg-[#f1f1f4] text-[var(--muted)]">Pasif</span>}
+              </h1>
+              <div className="flex flex-wrap gap-2 mt-1.5">
+                {[FIRMA_TURU_LABEL[firmaTuru(firma)], firma.telefon, firma.not].filter(Boolean).map((e) => (
+                  <span key={e} className="px-2.5 py-1 rounded-full bg-white border border-[var(--border)] text-[12.5px] text-[#374151]">
+                    {e}
+                  </span>
+                ))}
+              </div>
+            </div>
+          </div>
         </div>
         <div className="flex items-center gap-1.5 print:hidden">
           {/* Mahsup: bu firma müşteriyse ödeyen, tedarikçi / gider kalemiyse alan taraf olarak gelir. */}
@@ -296,20 +329,40 @@ export default function CariEkstrePage() {
         </>
       ) : (
       <>
-      <div className="card overflow-hidden grid grid-cols-1 sm:grid-cols-3 gap-px !bg-[var(--border)]">
-        <div className="px-5 py-4 bg-[var(--surface)]">
-          <div className="text-[11px] font-medium uppercase tracking-wider text-[var(--muted)]">Toplam ciro</div>
-          <div className="tabular text-lg font-semibold mt-0.5">{formatTL(toplamlar.ciro)}</div>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 print:grid-cols-4">
+        <div className="card px-5 py-4">
+          <div className="text-[13px] text-[var(--muted)]">Toplam borç</div>
+          <div className="tabular text-[21px] font-bold mt-1">{formatTL(toplamlar.borc)}</div>
+          <div className="text-[12px] text-[var(--muted)] mt-0.5">Ciro {formatTL(toplamlar.ciro)}</div>
         </div>
-        <div className="px-5 py-4 bg-[var(--surface)]">
-          <div className="text-[11px] font-medium uppercase tracking-wider text-[var(--muted)]">Toplam tahsilat</div>
-          <div className="tabular text-lg font-semibold mt-0.5 text-[var(--accent-green)]">{formatTL(toplamlar.tahsilat)}</div>
+        <div className="card px-5 py-4">
+          <div className="text-[13px] text-[var(--muted)]">Toplam alacak</div>
+          <div className="tabular text-[21px] font-bold mt-1 text-[var(--accent-blue)]">{formatTL(toplamlar.alacak)}</div>
+          <div className="text-[12px] text-[var(--muted)] mt-0.5">Tahsilat {formatTL(toplamlar.tahsilat)}</div>
         </div>
-        <div className="px-5 py-4 bg-[var(--ink)] text-white print:bg-[var(--surface)] print:text-[var(--foreground)]">
-          <div className="text-[11px] font-medium uppercase tracking-wider text-white/60 print:text-[var(--muted)]">
-            {aralik.bit && aralik.bit < todayISO() ? `${formatDate(aralik.bit)} bakiyesi` : "Kalan bakiye"}
+        <div className="card px-5 py-4">
+          <div className="text-[13px] text-[var(--muted)]">Açık sipariş</div>
+          <div className="tabular text-[21px] font-bold mt-1">{acikSiparisler.length} kalem</div>
+          <div className="text-[12px] text-[var(--muted)] mt-0.5">
+            {enEskiAcik ? `En eskisi ${formatDate(enEskiAcik)}` : "Hepsi ödendi"}
           </div>
-          <div className="tabular text-lg font-semibold mt-0.5">{bakiyeEtiketi(toplamlar.bakiye)}</div>
+        </div>
+        <div
+          className={`rounded-2xl border px-5 py-4 ${
+            toplamlar.bakiye > 0.005
+              ? "bg-[#fff6f5] border-[#f7d9d6]"
+              : toplamlar.bakiye < -0.005
+                ? "bg-[#f4f7ff] border-[#d8e2fb]"
+                : "bg-white border-[var(--border)]"
+          }`}
+        >
+          <div className="text-[13px] text-[var(--muted)]">
+            {aralik.bit && aralik.bit < todayISO() ? `${formatDate(aralik.bit)} bakiyesi` : "Bakiye"}
+            {toplamlar.bakiye > 0.005 ? " · bize borçlu" : toplamlar.bakiye < -0.005 ? " · bizden alacaklı" : ""}
+          </div>
+          <div className="text-[21px] font-bold mt-1">
+            <BakiyeHucre bakiye={toplamlar.bakiye} />
+          </div>
         </div>
       </div>
 
@@ -327,6 +380,7 @@ export default function CariEkstrePage() {
                 <tr>
                   <SiraTh sutun="tarih" sira={sira} onSirala={siraDegistir} className="w-[110px]">Tarih</SiraTh>
                   <SiraTh sutun="aciklama" sira={sira} onSirala={siraDegistir}>Açıklama</SiraTh>
+                  <th className="w-[150px]">Durum</th>
                   <SiraTh sutun="borc" sira={sira} onSirala={siraDegistir} className="w-[140px] text-right">Borç</SiraTh>
                   <SiraTh sutun="alacak" sira={sira} onSirala={siraDegistir} className="w-[140px] text-right">Alacak</SiraTh>
                   {bakiyeGorunur && <th className="w-[170px] text-right">Bakiye</th>}
@@ -337,9 +391,18 @@ export default function CariEkstrePage() {
                 {gosterilenSatirlar.map((s) => (
                   <tr key={s.key} className="cursor-pointer print:cursor-auto" onClick={() => (s.siparis ? setSiparisDetayId(s.kayitId) : setDetayId(s.kayitId))}>
                     <td className="tabular">{formatDate(s.tarih)}</td>
-                    <td>{s.aciklama}</td>
+                    <td>
+                      <span className="inline-flex items-center gap-2">
+                        <span
+                          aria-hidden="true"
+                          className={`w-2 h-2 rounded-full shrink-0 ${s.borc ? "bg-[var(--accent-red)]" : "bg-[var(--accent-blue)]"}`}
+                        />
+                        {s.aciklama}
+                      </span>
+                    </td>
+                    <td>{s.siparis && s.key.endsWith("-s") ? <DurumEtiketi d={siparisDurumlari.get(s.kayitId)} /> : null}</td>
                     <td className="num">{s.borc ? formatTL(s.borc) : ""}</td>
-                    <td className="num text-[var(--accent-green)]">{s.alacak ? formatTL(s.alacak) : ""}</td>
+                    <td className="num text-[var(--accent-blue)] font-medium">{s.alacak ? formatTL(s.alacak) : ""}</td>
                     {bakiyeGorunur && (
                       <td className="num">
                         <BakiyeHucre bakiye={s.bakiye} />
@@ -360,7 +423,7 @@ export default function CariEkstrePage() {
       )}
       <p className="text-[11px] text-[var(--muted-soft)] -mt-3 print:mt-0">
         Borç: firmanın borçlandığı tutar (satış ya da firmaya yaptığımız ödeme). Alacak: firmanın ödediği ya da bizden alacaklandığı tutar.
-        Bakiye &ldquo;Alacak&rdquo; ise firma bize borçlu, &ldquo;Borç&rdquo; ise biz firmaya borçluyuz.
+        Bakiye &ldquo;B&rdquo; ise firma bize borçlu, &ldquo;A&rdquo; ise biz firmaya borçluyuz. Durum etiketi tahsilatlardan eskiden yeniye hesaplanır.
       </p>
       </>
       )}
@@ -388,4 +451,24 @@ export default function CariEkstrePage() {
       )}
     </div>
   );
+}
+
+function DurumEtiketi({ d }: { d?: { durum: string; kalan: number; oran: number } }) {
+  if (!d) return null;
+  if (d.durum === "odendi")
+    return <span className="inline-flex px-2.5 py-1 rounded-full bg-[var(--accent-green-soft)] text-[var(--accent-green)] text-[12px] font-semibold">Ödendi</span>;
+  if (d.durum === "kapatildi")
+    return <span className="inline-flex px-2.5 py-1 rounded-full bg-[#f1f2f4] text-[var(--muted)] text-[12px] font-semibold">Kapatıldı</span>;
+  if (d.durum === "kismi")
+    return (
+      <span className="inline-flex flex-col gap-1">
+        <span className="self-start px-2.5 py-1 rounded-full bg-[var(--accent-orange-soft)] text-[#8a4b08] text-[12px] font-semibold tabular">
+          {formatTL(d.kalan)} kalan
+        </span>
+        <span className="h-1 w-24 rounded-full bg-[#f1e3bf] overflow-hidden" aria-hidden="true">
+          <span className="block h-full bg-[var(--accent-orange)]" style={{ width: `${Math.round(d.oran * 100)}%` }} />
+        </span>
+      </span>
+    );
+  return <span className="inline-flex px-2.5 py-1 rounded-full bg-[#f1f2f4] text-[#4b5563] text-[12px] font-semibold">Açık</span>;
 }
