@@ -492,3 +492,31 @@ Ayrıntı yukarıda, 04.11.2026 bölümünde. Aşağıdaki özgün plan karşıl
 - `yedek-DAGITIM-ONCESI-<tarih>-<saat>.json`: `scripts/dagitim-gecmis.mjs` her çalıştırmada (kuru dahil) yazıyor; `firmalar`, `kasaKayitlari`, `siparisler` koleksiyonlarının tam hali.
 - `yedek-ONCESI-2026-10-31.json` ve `yedek-ONCESI-2026-10-31-aktarim-oncesi.json`: Excel aktarımından önceki deneme verisi.
 - `yedek-URETIM-ONCESI-2026-10-31.json`: Aktarımdan sonra, Üretimde düzeltmesinden önce (32,7 MB, görseller dahil).
+
+
+---
+
+## 23.12.2026 · Oklif tarzı sadeleştirme (canlıda, adım adım)
+
+Ev bilgisayarından, kullanıcının onayıyla doğrudan `main`'e; her adım ayrı commit, hepsi yayında.
+Tasarım örneği: https://claude.ai/artifact/2ki97N6uwJnVrqQfpkoimQ
+
+1. **Personel ayrımı** (ed45c1c) — otomatik hak ediş yazımı kaldırıldı (`HakEdisOtomatik` silindi).
+   Bitmiş dönemlerin maaşı `lib/personel.ts personelEkstresi` içinde ekranda hesaplanır (sanal satır);
+   eski `hakedis` belgeleri silinmedi, sayılmıyor. Kalan yalnızca bilgi. Personel Alacaklar / Borçlar'dan,
+   Kasa'daki Personel Borcu kartından ve Tahsil Edilecek / Ödenecek toplamlarından çıktı.
+2. **Yeni görünüm** (ec5d89d) — palet: zemin #f3f4f6, menü #3e4a55, ana renk `--primary` #4e9a6f,
+   borç kırmızı #b42318, alacak mavi #1d4ed8. Sol menü "Takip / Yönetim" bölümlü.
+3. **Tek bakiye + B/A** (1cf758c) — `bakiyeEtiketi` / `BakiyeHucre`: pozitif = B (bize borçlu),
+   negatif = A (bizden alacaklı). Kasa kartları `cariOzetleri` net bakiyesinden.
+4. **Cari listesi** (be5f40b) — Firmalar → "Cariler": özet kartları, segmentli sekmeler, baş harf simgesi.
+5. **Cari ekstre** (032da8d) — özet kartları, sipariş satırında Ödendi / Kısmi / Açık (`odemeDurumu`).
+6. **Ekstreden fiş** (961dda5) — Satış/borç ekle, Tahsilat yap, Alış ekle, Ödeme yap; tahsilat/ödeme
+   penceresinde `tahsilatPlani` ile kapanacak kalem önizlemesi (`AmountModal onizleme`).
+7. **Kasa ve Banka** (e96016b) — `components/HesapEkstresi.tsx`: hesap bazında ay ay yürüyen bakiye.
+
+**Bekleyen — 8. adım (muhasebe çekirdeği / fiş defteri):** kullanıcıyla birlikte, ay başında.
+31.12 bakiyeleri dondurulur (PIN gereken okuma betiği), tedarikçi ekstreleriyle teyit, açılış fişleri.
+
+Not: ev bilgisayarında repo'ya `core.autocrlf=true` yazıldı (Windows satır sonları). Push buradan
+Git GUI ile yapıldı.
