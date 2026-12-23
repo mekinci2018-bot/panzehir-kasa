@@ -40,7 +40,7 @@ const NAV_BOLUMLERI = [
   {
     baslik: "Yönetim",
     ogeler: [
-      { href: "/banka-bilgileri", label: "Banka Hesapları", icon: Landmark },
+      { href: "/banka-bilgileri", label: "Kasa ve Banka", icon: Landmark },
       { href: "/genel-durum", label: "Sipariş Durumu", icon: Gauge },
       { href: "/calisanlar", label: "Personel", icon: Users },
       { href: "/cop-kutusu", label: "Çöp Kutusu", icon: Trash2 },

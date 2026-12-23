@@ -14,6 +14,7 @@ import EmptyState from "@/components/EmptyState";
 import YukleniyorSatiri from "@/components/YukleniyorSatiri";
 import { SiraCubugu } from "@/components/SiraBasligi";
 import TransferModal from "@/components/TransferModal";
+import HesapEkstresi from "@/components/HesapEkstresi";
 import { sirala, useSiralama, type SiraSutunlari } from "@/lib/siralama";
 
 const empty = { banka: "", hesapSahibi: "", iban: "", aciklama: "" };
@@ -97,8 +98,8 @@ export default function BankaBilgileriPage() {
     <div className="page-enter flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <PageHeader
-          title="Banka Hesapları"
-          description="Hesap bilgileri, her hesaba yapılan havalelerin bakiyesi ve kart / POS tahsilatları."
+          title="Kasa ve Banka"
+          description="Her hesabın (nakit kasa, bankalar, kart / POS) giriş, çıkış ve yürüyen bakiyesi; altında hesap bilgileri."
         />
         <div className="flex flex-wrap items-center gap-2">
           <button className="btn-secondary inline-flex items-center gap-1.5" onClick={() => setTransferAcik(true)}>
@@ -111,6 +112,10 @@ export default function BankaBilgileriPage() {
           )}
         </div>
       </div>
+
+      <HesapEkstresi kayitlar={kayitlar} hesaplar={hesaplar} />
+
+      <h2 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--muted)] -mb-2 mt-2">Hesap bilgileri</h2>
 
       <KartPosOzeti gruplar={kartGruplari} />
 
