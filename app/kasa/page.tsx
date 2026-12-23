@@ -26,7 +26,7 @@ import {
   useKasaKayitlari,
   useSiparisler,
 } from "@/lib/hooks";
-import { firmaSiparisOzetleri, siparisHesap } from "@/lib/siparis";
+import { firmaSiparisOzetleri } from "@/lib/siparis";
 import { dagitimToplamlari, kayitKalani, siparisOdemeSatirlari } from "@/lib/dagitim";
 import { tahsilatPlani, tahsilatYap } from "@/lib/tahsilat";
 import { cariOzetleri, firmaTuru } from "@/lib/firma";
@@ -130,19 +130,24 @@ export default function KasaPage() {
       else if (h.odemeSekli === "havale") banka += signed(h);
       else kartPos += signed(h);
     }
+    // Tek bakiye: firmaya bağlı her şey Firmalar / ekstre ile AYNI net bakiyeden okunur (avans
+    // düşülmüş). Pozitif net = bize borçlu (Tahsil Edilecek), negatif = bizden alacaklı (Ödenecek).
+    for (const o of ozetler.values()) {
+      if (o.bakiye > 0.005) toplamAlacak += o.bakiye;
+      else if (o.bakiye < -0.005) toplamBorc += -o.bakiye;
+    }
+    // Firmaya bağlanmamış eski serbest metin kayıtlar: açık kalanı ayrıca.
     for (const k of kayitlar) {
-      // Transfer / mahsup kayıtları kapalı kaydedilir (alınan = toplam), yine de açıkça atlanıyor.
       // Personel kayıtları ticari alacak / borç değildir; maaş kalanı Personel sayfasında bilgi olarak durur.
-      if (k.durum !== "aktif" || ozelKayitMi(k) || k.personelId) continue;
+      if (k.firmaId || k.personelId || k.durum !== "aktif" || ozelKayitMi(k)) continue;
       const kalan = kayitKalani(k, kayitDagitimlari);
       if (kalan <= 0) continue;
       if (k.yon === "gelen") toplamAlacak += kalan;
       else toplamBorc += kalan;
     }
-    // Order remainders are owed to us too; their payments are already in the Kasa totals above.
-    for (const s of siparisler) toplamAlacak += siparisHesap(s, odemeler).kalan;
+    // Sipariş kalanları yukarıdaki net bakiyenin içinde (cariOzetleri siparişleri de sayar).
     return { nakit, banka, kartPos, toplam: nakit + banka + kartPos, toplamAlacak, toplamBorc };
-  }, [kayitlar, siparisler, odemeler, kayitDagitimlari]);
+  }, [kayitlar, ozetler, kayitDagitimlari]);
 
   // Entered today (by save time, not the record's own date), newest first.
   const bugunGirilenler = useMemo(() => {
@@ -295,13 +300,13 @@ export default function KasaPage() {
           {
             title: "Tahsil Edilecek",
             value: formatTL(stats.toplamAlacak),
-            hint: "Müşterilerden alınacak toplam",
+            hint: "Bize borçlu (B) carilerin net bakiyesi; Cariler sayfasıyla aynı",
             tone: "orange",
           },
           {
             title: "Ödenecek Borç",
             value: formatTL(stats.toplamBorc),
-            hint: "Tedarikçilere ödenecek toplam",
+            hint: "Bizden alacaklı (A) carilerin net bakiyesi; Cariler sayfasıyla aynı",
             tone: "red",
           },
         ]}

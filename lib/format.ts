@@ -43,9 +43,10 @@ export function isoDayOf(ms: number): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
+// Muhasebe dili: pozitif bakiye = cari bize borçlu (B, Borçlu); negatif = bizden alacaklı (A, Alacaklı).
 export function bakiyeEtiketi(bakiye: number): string {
   if (Math.abs(bakiye) < 0.005) return formatTL(0);
-  return `${formatTL(Math.abs(bakiye))} ${bakiye > 0 ? "Alacak" : "Borç"}`;
+  return `${formatTL(Math.abs(bakiye))} ${bakiye > 0 ? "B" : "A"}`;
 }
 
 export function monthKeyOf(iso: string): string {
