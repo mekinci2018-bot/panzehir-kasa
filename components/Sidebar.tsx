@@ -18,6 +18,7 @@ import {
   Building2,
   ClipboardList,
   Settings,
+  Repeat2,
 } from "lucide-react";
 import { logout } from "@/lib/firebase";
 import Logo from "./Logo";
@@ -43,6 +44,7 @@ const NAV_BOLUMLERI = [
       { href: "/banka-bilgileri", label: "Kasa ve Banka", icon: Landmark },
       { href: "/genel-durum", label: "Sipariş Durumu", icon: Gauge },
       { href: "/calisanlar", label: "Personel", icon: Users },
+      { href: "/gecis", label: "Yeni sisteme geçiş", icon: Repeat2 },
       { href: "/cop-kutusu", label: "Çöp Kutusu", icon: Trash2 },
       { href: "/ayarlar", label: "Ayarlar", icon: Settings },
     ],

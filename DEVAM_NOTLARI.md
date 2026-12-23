@@ -515,8 +515,21 @@ Tasarım örneği: https://claude.ai/artifact/2ki97N6uwJnVrqQfpkoimQ
    penceresinde `tahsilatPlani` ile kapanacak kalem önizlemesi (`AmountModal onizleme`).
 7. **Kasa ve Banka** (e96016b) — `components/HesapEkstresi.tsx`: hesap bazında ay ay yürüyen bakiye.
 
-**Bekleyen — 8. adım (muhasebe çekirdeği / fiş defteri):** kullanıcıyla birlikte, ay başında.
-31.12 bakiyeleri dondurulur (PIN gereken okuma betiği), tedarikçi ekstreleriyle teyit, açılış fişleri.
+**8. adım — muhasebe çekirdeği (fiş defteri), A + B aşaması yapıldı:**
+- `lib/cari.ts`: Cari / Hesap / Fis tipleri, `cariBakiyesi` (Σborç − Σalacak), `hesapBakiyesi`,
+  `cariEkstresi`, fiş kalıpları (satış, tahsilat, alış, ödeme, gider, personel-odeme, virman, mahsup,
+  açılış), `iptalFisi` / `mahsupIptalFisleri` (silme yok), `fisHatasi`, `fifoKapama` / `cariFifo`
+  (Ödendi / Kısmi etiketi ekranda, veri yazmaz). Personel: yalnızca ödeme fişi, bakiye tutulmaz.
+  Kontroller: `node scripts/cari-test.mjs` (12 kontrol).
+- `lib/acilis.ts`: eski veriden açılış bakiyeleri (cari = ekstrenin o tarihteki son satırı, hesap =
+  hareketler toplamı). 06.11 yedeğiyle denendi: 162 carinin "bugün" bakiyesi `cariOzetleri` ile birebir.
+- `lib/gecis.ts` `acilisYaz`: yalnızca yeni koleksiyonlara (cariler/{eski firma id}, hesaplar,
+  fisler/acilis-c-*, acilis-h-*) yazar, `sistem/gecis` ile ikinci kez yazılamaz.
+- Sayfa `/gecis` (menü: Yönetim → Yeni sisteme geçiş): tarih seç, tabloyu incele, CSV indir,
+  onay kutusu + "Açılışı yaz" (tarih geçmeden yazılamaz).
+
+**Sıradaki (C–E):** fiş girişi ekranı `fisler`e yazsın; Cariler / ekstre / Kasa ve Banka /
+Siparişler fişlerden okusun; açılış yazıldıktan sonra eski yazma yolları kapatılsın.
 
 Not: ev bilgisayarında repo'ya `core.autocrlf=true` yazıldı (Windows satır sonları). Push buradan
 Git GUI ile yapıldı.

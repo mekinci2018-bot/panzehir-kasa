@@ -178,6 +178,15 @@ export function useYedekDurumu() {
   return { durum: veri.find((d) => d.id === "yedek") ?? null, loading };
 }
 
+// Yeni fiş defterine geçiş yazıldı mı (sistem/gecis)? Yazılmadıysa null.
+export function useGecisDurumu() {
+  const { veri, loading } = useKoleksiyon<{ id: string; acilisTarihi?: string; yazildi?: number; fisSayisi?: number }>(
+    "sistem",
+    () => collection(getDb(), "sistem")
+  );
+  return { gecis: veri.find((d) => d.id === "gecis") ?? null, loading };
+}
+
 // App-wide preferences (shared by everyone using the account, not per-device).
 export function useAyarlar() {
   const { veri, loading } = useKoleksiyon<Ayarlar & { id: string }>("sistem", () => collection(getDb(), "sistem"));
