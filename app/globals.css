@@ -1,38 +1,44 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f7f7f8;
+  /* Oklif tarzı sade palet: açık gri zemin, beyaz kartlar, arduvaz menü, yeşil ana renk. */
+  --background: #f3f4f6;
   --surface: #ffffff;
-  --surface-hover: #fafafb;
-  --foreground: #16161d;
-  --muted: #6e6e7a;
-  --muted-soft: #a3a3ae;
-  --border: #ececf0;
-  --border-strong: #dcdce3;
+  --surface-hover: #f7faf8;
+  --foreground: #1f2933;
+  --muted: #5f6670;
+  --muted-soft: #8a929b;
+  --border: #eceef1;
+  --border-strong: #dde1e6;
 
-  --ink: #1c1b33;
-  --ink-hover: #2b2a4a;
+  --ink: #3e4a55;
+  --ink-hover: #2f3942;
+
+  /* Ana eylem rengi (Kaydet, Yeni, Tahsilat…). */
+  --primary: #4e9a6f;
+  --primary-hover: #3f8560;
+  --primary-soft: #e7f3ec;
 
   --brand: #e21d24;
   --brand-dark: #b8151b;
   --brand-soft: #fdf0f0;
 
-  --sidebar-bg: #14132a;
-  --sidebar-text: #a9a8c2;
+  --sidebar-bg: #3e4a55;
+  --sidebar-text: #dce2e7;
 
-  --accent-green: #15803d;
-  --accent-green-soft: #f0f8f3;
-  --accent-blue: #3b5bdb;
-  --accent-blue-soft: #f1f4fd;
-  --accent-orange: #c2570c;
-  --accent-orange-soft: #fdf5ee;
-  --accent-red: #d0242a;
-  --accent-red-soft: #fdf1f1;
-  --accent-violet: #7c3aed;
+  --accent-green: #2f7a52;
+  --accent-green-soft: #e3f1e8;
+  --accent-blue: #1d4ed8;
+  --accent-blue-soft: #e5edfd;
+  --accent-orange: #b45309;
+  --accent-orange-soft: #fef3c7;
+  --accent-red: #b42318;
+  --accent-red-soft: #fdecea;
+  --accent-violet: #6d28d9;
 
-  --focus-ring: rgba(28, 27, 51, 0.12);
-  --shadow-card: 0 1px 2px rgba(16, 16, 32, 0.03);
-  --shadow-pop: 0 12px 32px -12px rgba(16, 16, 32, 0.18);
+  --focus-ring: rgba(78, 154, 111, 0.18);
+  --shadow-card: 0 1px 2px rgba(16, 24, 40, 0.05);
+  --shadow-pop: 0 12px 32px -14px rgba(16, 24, 40, 0.22);
 }
 
 @theme inline {
@@ -120,7 +126,7 @@ body {
   .card {
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: 14px;
+    border-radius: 16px;
     box-shadow: var(--shadow-card);
   }
 
@@ -136,9 +142,9 @@ body {
   /* Tables */
   .data-table th {
     text-align: left;
-    padding: 8px 16px;
+    padding: 11px 16px;
     font-size: 11px;
-    font-weight: 500;
+    font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.06em;
     color: var(--muted);
@@ -175,7 +181,7 @@ body {
   }
 
   .data-table td {
-    padding: 9px 16px;
+    padding: 11px 16px;
     border-top: 1px solid var(--border);
   }
 
@@ -363,17 +369,18 @@ body {
 
   /* Buttons */
   .btn-primary {
-    background: var(--ink);
+    background: var(--primary);
     color: white;
-    font-weight: 500;
+    font-weight: 600;
     font-size: 13.5px;
-    padding: 8px 14px;
-    border-radius: 9px;
+    padding: 9px 15px;
+    border-radius: 10px;
+    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.12);
     transition: background 0.15s, transform 0.1s;
   }
 
   .btn-primary:hover {
-    background: var(--ink-hover);
+    background: var(--primary-hover);
   }
 
   .btn-primary:active,
@@ -386,8 +393,8 @@ body {
     color: var(--foreground);
     font-weight: 500;
     font-size: 13.5px;
-    padding: 8px 14px;
-    border-radius: 9px;
+    padding: 9px 15px;
+    border-radius: 10px;
     border: 1px solid var(--border-strong);
     transition: background 0.15s;
   }
