@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Building2, Link2, Merge, Plus, Search, Upload, Wand2 } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Building2, Clock3, Link2, Merge, Plus, Search, Upload, Wand2 } from "lucide-react";
 import { useFirmalar, useKasaKayitlari, useSiparisler } from "@/lib/hooks";
-import { firmaSiparisOzetleri } from "@/lib/siparis";
+import { firmaSiparisOzetleri, siparisHesap, tahsilatUyari } from "@/lib/siparis";
 import { siparisOdemeleri } from "@/lib/dagitim";
 import { addFirma, firmaTelefonGuncelle, FirmaZatenVar, kayitlariFirmayaBagla, kilitleriTamamla } from "@/lib/db";
 import { benzerFirmalar, cariOzetleri, FIRMA_TURU_LABEL, firmaAdiDuzenle, firmaAnahtari, firmaTuru } from "@/lib/firma";
@@ -62,6 +62,31 @@ export default function FirmalarPage() {
   const odemeler = useMemo(() => siparisOdemeleri(kayitlar), [kayitlar]);
   const ozetler = useMemo(() => cariOzetleri(kayitlar, "firmaId", siparisler, odemeler), [kayitlar, siparisler, odemeler]);
   const siparisOzetleri = useMemo(() => firmaSiparisOzetleri(siparisler, odemeler), [siparisler, odemeler]);
+
+  // Üstteki özet kartları: tek bakiyeden (B = bize borçlu, A = bizden alacaklı) ve vadesi geçen siparişler.
+  const kartlar = useMemo(() => {
+    let borclu = 0;
+    let alacakli = 0;
+    let borcluSayi = 0;
+    for (const f of firmalar) {
+      if (firmaTuru(f) === "gider") continue;
+      const b = ozetler.get(f.id)?.bakiye ?? 0;
+      if (b > 0.005) {
+        borclu += b;
+        borcluSayi += 1;
+      } else if (b < -0.005) alacakli += -b;
+    }
+    const gecikenFirmalar = new Set<string>();
+    let geciken = 0;
+    for (const sp of siparisler) {
+      const h = siparisHesap(sp, odemeler);
+      if (tahsilatUyari(sp, h) === "gecti") {
+        geciken += h.kalan;
+        gecikenFirmalar.add(sp.firmaId);
+      }
+    }
+    return { borclu, alacakli, borcluSayi, geciken, gecikenSayi: gecikenFirmalar.size };
+  }, [firmalar, ozetler, siparisler, odemeler]);
 
   const sayilar = useMemo(() => {
     const s: Record<FirmaTuru, number> = { musteri: 0, tedarikci: 0, gider: 0 };
@@ -129,25 +154,51 @@ export default function FirmalarPage() {
   return (
     <div className="page-enter flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <PageHeader title="Firmalar" description="Cari hesaplar ve gider kalemleri. Firma adına tıklayınca ekstresi açılır." />
+        <PageHeader title="Cariler" description="Müşteri, tedarikçi ve gider kalemleri. Bakiye her ekranda aynı; adına tıklayınca ekstresi açılır." />
         <div className="flex items-center gap-2">
           <button className="btn-secondary inline-flex items-center gap-2" onClick={() => setTopluTelefon(true)}>
             <Upload className="w-4 h-4" /> Toplu telefon ekle
           </button>
           <button className="btn-primary inline-flex items-center gap-2" onClick={() => setForm({})}>
-            <Plus className="w-4 h-4" /> Yeni Firma
+            <Plus className="w-4 h-4" /> Yeni Cari
           </button>
         </div>
       </div>
 
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+        <OzetKarti
+          ikon={<ArrowUpRight className="w-5 h-5" />}
+          renk="kirmizi"
+          baslik="Carilerden alacağımız"
+          deger={`${formatTL(kartlar.borclu)}`}
+          ek="B"
+          alt={`${kartlar.borcluSayi} cari bize borçlu`}
+        />
+        <OzetKarti
+          ikon={<ArrowDownLeft className="w-5 h-5" />}
+          renk="mavi"
+          baslik="Carilere borcumuz"
+          deger={`${formatTL(kartlar.alacakli)}`}
+          ek="A"
+          alt="Tedarikçiler ve avanslar"
+        />
+        <OzetKarti
+          ikon={<Clock3 className="w-5 h-5" />}
+          renk="turuncu"
+          baslik="Ödeme günü geçen"
+          deger={formatTL(kartlar.geciken)}
+          alt={`${kartlar.gecikenSayi} carinin siparişi`}
+        />
+      </div>
+
       {eslesmeyenler.length > 0 && <Eslestirme gruplar={eslesmeyenler} firmalar={firmalar} />}
 
-      <div className="flex flex-wrap gap-1.5">
+      <div className="self-start flex flex-wrap gap-1 p-1 rounded-xl bg-[#e9ebee]">
         {SEKMELER.map((s) => (
           <button
             key={s.tur}
-            className={`px-3.5 py-1.5 rounded-full text-[13px] font-medium transition-colors ${
-              sekme === s.tur ? "bg-[var(--ink)] text-white" : "bg-[var(--surface)] border border-[var(--border)] text-[var(--muted)] hover:text-[var(--foreground)]"
+            className={`h-9 px-4 rounded-[9px] text-[13px] font-medium transition-colors ${
+              sekme === s.tur ? "bg-white text-[var(--foreground)] shadow-sm font-semibold" : "text-[var(--muted)] hover:text-[var(--foreground)]"
             }`}
             onClick={() => {
               setSekme(s.tur);
@@ -155,7 +206,7 @@ export default function FirmalarPage() {
             }}
           >
             {s.label}
-            <span className={`ml-1.5 tabular text-xs ${sekme === s.tur ? "text-white/60" : "text-[var(--muted-soft)]"}`}>{sayilar[s.tur]}</span>
+            <span className="ml-1.5 tabular text-xs text-[var(--muted)]">{sayilar[s.tur]}</span>
           </button>
         ))}
       </div>
@@ -231,11 +282,27 @@ export default function FirmalarPage() {
                         />
                       </td>
                       <td>
-                        <Link href={`/firmalar/${f.id}`} className="font-medium hover:underline underline-offset-2 decoration-[var(--border-strong)]">
-                          {f.ad}
-                        </Link>
-                        {f.pasif && <span className="badge bg-[#f1f1f4] text-[var(--muted)] ml-1.5">Pasif</span>}
-                        {f.not && <div className="text-xs text-[var(--muted)] truncate max-w-md">{f.not}</div>}
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span
+                            aria-hidden="true"
+                            className={`w-9 h-9 shrink-0 rounded-[10px] flex items-center justify-center text-[12.5px] font-bold ${
+                              firmaTuru(f) === "musteri"
+                                ? "bg-[var(--primary-soft)] text-[var(--accent-green)]"
+                                : firmaTuru(f) === "tedarikci"
+                                  ? "bg-[#eef0f2] text-[var(--ink)]"
+                                  : "bg-[var(--accent-orange-soft)] text-[var(--accent-orange)]"
+                            }`}
+                          >
+                            {basHarfler(f.ad)}
+                          </span>
+                          <div className="min-w-0">
+                            <Link href={`/firmalar/${f.id}`} className="font-semibold hover:underline underline-offset-2 decoration-[var(--border-strong)]">
+                              {f.ad}
+                            </Link>
+                            {f.pasif && <span className="badge bg-[#f1f1f4] text-[var(--muted)] ml-1.5">Pasif</span>}
+                            {f.not && <div className="text-xs text-[var(--muted)] truncate max-w-md">{f.not}</div>}
+                          </div>
+                        </div>
                       </td>
                       {!gider && (
                         <td>
@@ -482,3 +549,45 @@ function TelefonHucre({ value, onCommit }: { value: string; onCommit: (v: string
 }
 
 
+
+// Firma adının ilk iki kelimesinin baş harfleri ("EGESER REKLAM" → "ER").
+function basHarfler(ad: string): string {
+  const kelimeler = ad.split(" ").filter((k) => /[A-ZÇĞİÖŞÜ0-9]/.test(k[0] ?? ""));
+  return (kelimeler.length > 1 ? kelimeler[0][0] + kelimeler[1][0] : (kelimeler[0] ?? ad).slice(0, 2)).toLocaleUpperCase("tr-TR");
+}
+
+const KART_RENK = {
+  kirmizi: "bg-[var(--accent-red-soft)] text-[var(--accent-red)]",
+  mavi: "bg-[var(--accent-blue-soft)] text-[var(--accent-blue)]",
+  turuncu: "bg-[var(--accent-orange-soft)] text-[var(--accent-orange)]",
+} as const;
+
+function OzetKarti({
+  ikon,
+  renk,
+  baslik,
+  deger,
+  ek,
+  alt,
+}: {
+  ikon: React.ReactNode;
+  renk: keyof typeof KART_RENK;
+  baslik: string;
+  deger: string;
+  ek?: string;
+  alt: string;
+}) {
+  return (
+    <div className="card px-5 py-4 flex items-center gap-4">
+      <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${KART_RENK[renk]}`}>{ikon}</div>
+      <div className="min-w-0">
+        <div className="text-[13px] text-[var(--muted)]">{baslik}</div>
+        <div className="tabular text-[21px] font-bold leading-tight mt-0.5">
+          {deger}
+          {ek && <span className={`ml-1 text-[12px] font-bold ${renk === "kirmizi" ? "text-[var(--accent-red)]" : "text-[var(--accent-blue)]"}`}>{ek}</span>}
+        </div>
+        <div className="text-[12px] text-[var(--muted)] mt-0.5">{alt}</div>
+      </div>
+    </div>
+  );
+}

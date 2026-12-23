@@ -31,7 +31,7 @@ const NAV_BOLUMLERI = [
     ogeler: [
       { href: "/kasa", label: "Kasa", icon: Wallet },
       { href: "/siparisler", label: "Siparişler", icon: ClipboardList },
-      { href: "/firmalar", label: "Firmalar", icon: Building2 },
+      { href: "/firmalar", label: "Cariler", icon: Building2 },
       { href: "/alacaklar", label: "Alacaklar", icon: ArrowDownToLine },
       { href: "/verecekler", label: "Borçlar", icon: ArrowUpFromLine },
       { href: "/arsiv", label: "Arşiv", icon: Archive },
